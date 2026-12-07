@@ -39,8 +39,13 @@ public class DockerLifecycleServiceTests
             .ReturnsAsync(new List<ContainerListResponse>());
 
         string? capturedImage = null;
+        IList<string>? capturedEnv = null;
         containerOperationsMock.Setup(c => c.CreateContainerAsync(It.IsAny<CreateContainerParameters>(), default))
-            .Callback<CreateContainerParameters, System.Threading.CancellationToken>((p, _) => capturedImage = p.Image)
+            .Callback<CreateContainerParameters, System.Threading.CancellationToken>((p, _) =>
+            {
+                capturedImage = p.Image;
+                capturedEnv = p.Env;
+            })
             .ReturnsAsync(new CreateContainerResponse { ID = "test-container-id" });
 
         containerOperationsMock.Setup(c => c.StartContainerAsync(It.IsAny<string>(), It.IsAny<ContainerStartParameters>(), default))
@@ -89,5 +94,27 @@ public class DockerLifecycleServiceTests
         await service.SpawnLibreSpotAsync("src-1", "Source 1", "/tmp/audio_fifos/test", 50, version: overrideVersion);
 
         Assert.Equal(expectedSpawnedImage, capturedImage);
+        Assert.NotNull(capturedEnv);
+        Assert.Contains("AUDIO_SMOOTHING=true", capturedEnv);
+    }
+
+    [Fact]
+    public void BuildSpotifyStreamUri_IncludesHigherIdleThresholdAndDryoutMs()
+    {
+        var uri = OrchestratorConstants.BuildSpotifyStreamUri("/tmp/audio_fifos/spotify_src-1", "spotify_src-1");
+
+        Assert.Equal(
+            "pipe:///tmp/audio_fifos/spotify_src-1?name=spotify_src-1&sampleformat=44100:16:2&idle_threshold_ms=30000&dryout_ms=2000&chunk_ms=20",
+            uri);
+    }
+
+    [Fact]
+    public void BuildRadioStreamUri_IncludesHigherIdleThresholdAndDryoutMs()
+    {
+        var uri = OrchestratorConstants.BuildRadioStreamUri("/tmp/audio_fifos/radio_r-1", "radio_r-1");
+
+        Assert.Equal(
+            "pipe:///tmp/audio_fifos/radio_r-1?name=radio_r-1&sampleformat=44100:16:2&idle_threshold_ms=30000&dryout_ms=2000",
+            uri);
     }
 }

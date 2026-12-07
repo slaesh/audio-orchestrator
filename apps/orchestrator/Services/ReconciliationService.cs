@@ -181,7 +181,7 @@ public class ReconciliationService : IReconciliationService, IDisposable
                 if (!snapStreams.Any(s => s?["id"]?.GetValue<string>() == streamId))
                 {
                     var fifoPath = $"{OrchestratorConstants.FifoBaseDir}/{streamId}";
-                    var streamUri = $"pipe://{fifoPath}?name={streamId}&sampleformat=44100:16:2&idle_threshold_ms=5000";
+                    var streamUri = OrchestratorConstants.BuildRadioStreamUri(fifoPath, streamId);
                     try { await _snapcast.AddStreamAsync(streamUri); } catch { /* Already exists? */ }
                 }
             }
@@ -193,7 +193,7 @@ public class ReconciliationService : IReconciliationService, IDisposable
                 if (!snapStreams.Any(s => s?["id"]?.GetValue<string>() == streamId))
                 {
                     var fifoPath = $"{OrchestratorConstants.FifoBaseDir}/{streamId}";
-                    var streamUri = $"pipe://{fifoPath}?name={streamId}&sampleformat=44100:16:2&idle_threshold_ms=5000&chunk_ms=20";
+                    var streamUri = OrchestratorConstants.BuildSpotifyStreamUri(fifoPath, streamId);
                     try { await _snapcast.AddStreamAsync(streamUri); } catch { /* Already exists? */ }
                 }
             }

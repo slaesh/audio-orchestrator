@@ -84,7 +84,8 @@ public class DockerLifecycleService : IContainerLifecycleService
                 $"PIPE_PATH={fifoPath}",
                 $"API_PORT={apiPort}",
                 $"WEBHOOK_URL={internalUrl}/api/internal/events",
-                $"INITIAL_VOLUME={maxVolume}"
+                $"INITIAL_VOLUME={maxVolume}",
+                "AUDIO_SMOOTHING=true"
             },
             Name = containerName,
             HostConfig = new HostConfig
@@ -107,8 +108,9 @@ public class DockerLifecycleService : IContainerLifecycleService
             bool imageMatch = inspect.Config.Image == parameters.Image || inspect.Config.Image == $"{parameters.Image}:latest" || $"{inspect.Config.Image}:latest" == parameters.Image;
             bool nameEnvMatch = inspect.Config.Env.Contains($"DEVICE_NAME={sourceName}");
             bool portEnvMatch = inspect.Config.Env.Contains($"API_PORT={apiPort}");
+            bool smoothingEnvMatch = inspect.Config.Env.Contains("AUDIO_SMOOTHING=true");
 
-            if (imageMatch && nameEnvMatch && portEnvMatch && !fifoWasDirectory)
+            if (imageMatch && nameEnvMatch && portEnvMatch && smoothingEnvMatch && !fifoWasDirectory)
             {
                 if (inspect.State.Status != "running")
                 {

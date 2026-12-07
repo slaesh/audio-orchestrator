@@ -89,6 +89,14 @@ public class SpotifyNodeReleaseTests
         Assert.Equal(expected, entity.GetEffectiveVersion());
     }
 
+    private static IConfiguration CreateSpotifyConfig(string version) =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                { "SPOTIFY_NODE_IMAGE", $"ghcr.io/slaesh/librespot-server:{version}" }
+            })
+            .Build();
+
     [Fact]
     public async Task ResolveInitialSpotifyVersionAsync_PicksLatestCompatibleFromGitHub()
     {
@@ -96,7 +104,7 @@ public class SpotifyNodeReleaseTests
             { ""tag_name"": ""v0.3.2"", ""name"": ""0.3.2"", ""draft"": false, ""prerelease"": false },
             { ""tag_name"": ""v0.3.1"", ""name"": ""0.3.1"", ""draft"": false, ""prerelease"": false }
         ]";
-        var service = CreateReleaseService(json);
+        var service = CreateReleaseService(json, CreateSpotifyConfig("0.3.1"));
 
         var resolved = await service.ResolveInitialSpotifyVersionAsync(new[] { "0.3.0" });
         Assert.Equal("0.3.2", resolved.Version);
@@ -106,7 +114,7 @@ public class SpotifyNodeReleaseTests
     [Fact]
     public async Task ResolveInitialSpotifyVersionAsync_HonorsFleetMinimumWhenOffline()
     {
-        var service = CreateFailingReleaseService();
+        var service = CreateFailingReleaseService(CreateSpotifyConfig("0.3.1"));
 
         var resolved = await service.ResolveInitialSpotifyVersionAsync(new[] { "0.3.5", "0.3.1" });
         Assert.Equal("0.3.5", resolved.Version);
@@ -120,7 +128,7 @@ public class SpotifyNodeReleaseTests
             { ""tag_name"": ""v0.4.0"", ""name"": ""0.4.0"", ""draft"": false, ""prerelease"": false },
             { ""tag_name"": ""v0.3.2"", ""name"": ""0.3.2"", ""draft"": false, ""prerelease"": false }
         ]";
-        var service = CreateReleaseService(json);
+        var service = CreateReleaseService(json, CreateSpotifyConfig("0.3.1"));
 
         var resolved = await service.ResolveInitialSpotifyVersionAsync(new[] { "0.3.1" });
         Assert.Equal("0.3.2", resolved.Version);
@@ -134,7 +142,7 @@ public class SpotifyNodeReleaseTests
             { ""tag_name"": ""v0.3.3-rc.1"", ""name"": ""0.3.3-rc.1"", ""draft"": false, ""prerelease"": true },
             { ""tag_name"": ""v0.3.2"", ""name"": ""0.3.2"", ""draft"": false, ""prerelease"": false }
         ]";
-        var service = CreateReleaseService(json);
+        var service = CreateReleaseService(json, CreateSpotifyConfig("0.3.1"));
 
         var resolved = await service.ResolveInitialSpotifyVersionAsync(new[] { "0.3.1" });
         Assert.Equal("0.3.2", resolved.Version);

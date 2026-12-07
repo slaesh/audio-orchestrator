@@ -62,7 +62,8 @@ public class RadioStreamsController : ControllerBase
         var fifoPath = $"{OrchestratorConstants.FifoBaseDir}/{OrchestratorConstants.RadioPrefix}{radio.Id}";
         await _containerLifecycle.SpawnRadioStreamAsync(radio, fifoPath);
 
-        var streamUri = $"pipe://{fifoPath}?name={OrchestratorConstants.RadioPrefix}{radio.Id}&sampleformat=44100:16:2&idle_threshold_ms=5000";
+        var streamId = $"{OrchestratorConstants.RadioPrefix}{radio.Id}";
+        var streamUri = OrchestratorConstants.BuildRadioStreamUri(fifoPath, streamId);
         await _snapcast.AddStreamAsync(streamUri);
 
         await _hub.Clients.All.OnFullStateUpdate(await _stateBuilder.BuildAsync());
