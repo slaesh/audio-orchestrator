@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/slaesh/audio-orchestrator/compare/v0.5.2...v0.6.0) (2026-12-07)
+
+
+### Features
+
+* **spotify:** enable AUDIO_SMOOTHING and tune Snapserver idle/dryout params ([#18](https://github.com/slaesh/audio-orchestrator/issues/18)) ([b7566e0](https://github.com/slaesh/audio-orchestrator/commit/b7566e047b145d14b52222f9c414d175166f6efd))
+
 ## [0.5.2](https://github.com/slaesh/audio-orchestrator/compare/v0.5.1...v0.5.2) (2026-11-08)
 
 
