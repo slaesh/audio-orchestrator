@@ -14,6 +14,14 @@ public static class OrchestratorConstants
     public const string SpotifyPrefix = "spotify_";
     public const string AnnouncementStreamId = "announcement";
     public const string AnnouncementFifoPath = $"{FifoBaseDir}/announcement";
+
+    // Spotify Snapcast stream parameters
+    public const int SpotifyIdleThresholdMs = 30000;
+    public const int SpotifyDryoutMs = 2000;
+
+    /// <summary>Builds the Snapserver pipe URI for a Spotify source stream.</summary>
+    public static string BuildSpotifyStreamUri(string fifoPath, string streamId) =>
+        $"pipe://{fifoPath}?name={streamId}&sampleformat=44100:16:2&idle_threshold_ms={SpotifyIdleThresholdMs}&dryout_ms={SpotifyDryoutMs}&chunk_ms=20";
     
     // Persistence
     public const string LibrespotCacheVolume = "librespot_cache";

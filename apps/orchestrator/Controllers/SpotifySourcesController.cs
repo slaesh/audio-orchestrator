@@ -90,7 +90,7 @@ public class SpotifySourcesController : ControllerBase
             
             await _containerLifecycle.SpawnLibreSpotAsync(source.Id, source.Name, fifoPath, source.MaxVolume, version: initialVersionResult.ImageTagToSpawn);
 
-            var streamUri = $"pipe://{fifoPath}?name={streamId}&sampleformat=44100:16:2&idle_threshold_ms=5000&chunk_ms=20";
+            var streamUri = OrchestratorConstants.BuildSpotifyStreamUri(fifoPath, streamId);
             await _snapcast.AddStreamAsync(streamUri);
 
             await _hub.Clients.All.OnFullStateUpdate(await _stateBuilder.BuildAsync());
