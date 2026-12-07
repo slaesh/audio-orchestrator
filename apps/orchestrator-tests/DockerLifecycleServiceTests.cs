@@ -107,4 +107,14 @@ public class DockerLifecycleServiceTests
             "pipe:///tmp/audio_fifos/spotify_src-1?name=spotify_src-1&sampleformat=44100:16:2&idle_threshold_ms=30000&dryout_ms=2000&chunk_ms=20",
             uri);
     }
+
+    [Fact]
+    public void BuildRadioStreamUri_IncludesHigherIdleThresholdAndDryoutMs()
+    {
+        var uri = OrchestratorConstants.BuildRadioStreamUri("/tmp/audio_fifos/radio_r-1", "radio_r-1");
+
+        Assert.Equal(
+            "pipe:///tmp/audio_fifos/radio_r-1?name=radio_r-1&sampleformat=44100:16:2&idle_threshold_ms=30000&dryout_ms=2000",
+            uri);
+    }
 }
