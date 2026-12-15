@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/slaesh/audio-orchestrator/compare/v0.6.0...v0.6.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **volume:** prevent group volume increase on stream switch and fix snapserver idle_threshold ([bcc6573](https://github.com/slaesh/audio-orchestrator/commit/bcc65735267cfec2df35ca6ce2fb6f855381e9dc))
+
 ## [0.6.0](https://github.com/slaesh/audio-orchestrator/compare/v0.5.2...v0.6.0) (2026-12-07)
 
 
