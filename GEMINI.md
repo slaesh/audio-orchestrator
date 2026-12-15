@@ -32,8 +32,9 @@
 
 ## Development Commands & Quirks
 
-- **Build Backend**: `dotnet build` from root or `orchestrator/`.
-- **Run Tests (Backend)**: `dotnet test apps/orchestrator-tests` from the repository root.
+- **No Local .NET SDK Required**: Do NOT assume or install a local `dotnet` SDK on the host. Run backend builds and tests inside the official .NET 10 SDK Docker image (`mcr.microsoft.com/dotnet/sdk:10.0`).
+- **Build Backend**: `docker run --rm -v "$PWD":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet build apps/orchestrator/AudioOrchestrator.csproj`
+- **Run Tests (Backend)**: `docker run --rm -v "$PWD":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet test apps/orchestrator-tests`
 - **Run/Test Application**: For full stack testing, use `docker compose up -d`. For active development, see the **Hybrid Development** section below.
 - **SignalR Codegen**: The `TypedSignalR` TypeScript client and Tapper DTOs (`ClientApp/src/app/core/signalr/`) are **auto-generated** during every `dotnet build` of the AudioOrchestrator project (via the `dotnet-tsrts` tool).
 - **OpenAPI Client Codegen**: We no longer use Swagger runtime generation. The OpenAPI spec is **build-time generated** (`orchestrator/AudioOrchestrator.json`) via `Microsoft.Extensions.ApiDescription.Server`.
