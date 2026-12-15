@@ -484,6 +484,32 @@ public class VolumeOrchestratorService
         }
     }
 
+    public static (int TargetVolume, bool ShouldSyncToSpotify) ResolveSpotifyStreamSwitchVolume(
+        int currentGroupVolume,
+        int? activeSiblingVolume,
+        bool isSourceActive,
+        int? sourceMasterVolume)
+    {
+        int? candidateVolume = activeSiblingVolume ?? (isSourceActive ? sourceMasterVolume : null);
+
+        if (!candidateVolume.HasValue)
+        {
+            return (currentGroupVolume, true);
+        }
+
+        if (candidateVolume.Value < currentGroupVolume)
+        {
+            return (candidateVolume.Value, false);
+        }
+
+        if (candidateVolume.Value > currentGroupVolume)
+        {
+            return (currentGroupVolume, true);
+        }
+
+        return (currentGroupVolume, false);
+    }
+
     public virtual async Task SyncSpotifySourceAndSiblingsAsync(string groupId, string currentStreamId, int masterVolume)
     {
         if (string.IsNullOrEmpty(currentStreamId) || !currentStreamId.StartsWith(OrchestratorConstants.SpotifyPrefix)) return;

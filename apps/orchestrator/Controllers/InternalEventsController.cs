@@ -158,7 +158,9 @@ public class EventsController : ControllerBase
 
             var groupIds = listeningGroups.Select(g => g.Id).ToList();
             var groupNames = listeningGroups.Select(g => g.Name).ToList();
-            var targetVolume = listeningGroups.FirstOrDefault()?.MasterVolume ?? source?.MasterVolume;
+            int? targetVolume = listeningGroups.Count > 0
+                ? listeningGroups.Min(g => g.MasterVolume)
+                : source?.MasterVolume;
 
             _ = Task.Run(async () => {
                 try {
@@ -239,7 +241,9 @@ public class EventsController : ControllerBase
                 source.ErrorMessage = null;
             }
 
-            var targetVolume = listeningGroups.FirstOrDefault()?.MasterVolume ?? source?.MasterVolume;
+            int? targetVolume = listeningGroups.Count > 0
+                ? listeningGroups.Min(g => g.MasterVolume)
+                : source?.MasterVolume;
             if (targetVolume.HasValue)
             {
                 var vol = targetVolume.Value;
@@ -267,9 +271,33 @@ public class EventsController : ControllerBase
         {
             _logger.LogInformation("[Sync] Spotify track started for source {GroupId}. Setting active state.", payload.GroupId);
             if (source != null) {
+                bool wasActive = source.IsActive;
                 source.IsConnected = true;
                 source.IsActive = true;
                 await SyncMetadataToSource(source, payload, _db);
+
+                if (!wasActive && listeningGroups.Count > 0)
+                {
+                    var targetVolume = listeningGroups.Min(g => g.MasterVolume);
+                    _ = Task.Run(async () => {
+                        try {
+                            using var scope = _scopeFactory.CreateScope();
+                            var spotifySync = scope.ServiceProvider.GetService<ISpotifyVolumeSyncService>() ?? _spotifyVolumeSync;
+                            if (spotifySync != null)
+                            {
+                                await spotifySync.PushVolumeImmediateAsync(payload.GroupId, targetVolume);
+                            }
+                            else
+                            {
+                                var bgLibrespot = scope.ServiceProvider.GetRequiredService<ILibrespotApiClient>();
+                                await bgLibrespot.SetVolumeAsync(payload.GroupId, targetVolume);
+                            }
+                            _logger.LogInformation("[Sync-BG] Enforced minimum listening group volume {TargetVolume}% on Spotify track start for {GroupId}", targetVolume, payload.GroupId);
+                        } catch (Exception ex) {
+                            _logger.LogWarning(ex, "Failed to enforce volume on track start for {GroupId}", payload.GroupId);
+                        }
+                    });
+                }
             }
         }
         else if (payload.Event == "disconnected")
@@ -289,7 +317,7 @@ public class EventsController : ControllerBase
                 // from Docker/Spotify overwrite the group's established volume. Instead, push the group volume back to Spotify.
                 if (source != null && !source.IsActive && listeningGroups.Count > 0)
                 {
-                    var targetVolume = listeningGroups[0].MasterVolume;
+                    var targetVolume = listeningGroups.Min(g => g.MasterVolume);
                     if (percent != targetVolume)
                     {
                         _logger.LogInformation("[Sync] Inactive Spotify source {GroupId} reported initial volume {Percent}%. Preserving group volume {TargetVolume}% and enforcing to Spotify.", payload.GroupId, percent, targetVolume);

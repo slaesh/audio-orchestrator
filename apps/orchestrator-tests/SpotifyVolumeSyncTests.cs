@@ -301,4 +301,105 @@ public class SpotifyVolumeSyncTests
             Assert.Equal(new[] { 30, 80 }, calls);
         }
     }
+
+    [Fact]
+    public async Task EventsController_StartedEvent_FromInactiveSource_EnforcesMinGroupVolumeAndSuppressesInitialSpike()
+    {
+        var dbOptions = new DbContextOptionsBuilder<OrchestratorDbContext>()
+            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
+            .Options;
+
+        using var db = new OrchestratorDbContext(dbOptions);
+        var source = new SpotifySourceEntity
+        {
+            Id = "spotify-1",
+            Name = "Living Room Spotify",
+            IsActive = false,
+            MasterVolume = 60
+        };
+        var groupLow = new GroupEntity
+        {
+            Id = "grp-1",
+            Name = "Kitchen",
+            CurrentStreamId = $"{OrchestratorConstants.SpotifyPrefix}spotify-1",
+            MasterVolume = 25
+        };
+        var groupHigh = new GroupEntity
+        {
+            Id = "grp-2",
+            Name = "Living Room",
+            CurrentStreamId = $"{OrchestratorConstants.SpotifyPrefix}spotify-1",
+            MasterVolume = 40
+        };
+        db.SpotifySources.Add(source);
+        db.Groups.AddRange(groupLow, groupHigh);
+        await db.SaveChangesAsync();
+
+        var pushedTcs = new TaskCompletionSource<int>();
+        _librespotMock
+            .Setup(l => l.SetVolumeAsync("spotify-1", It.IsAny<int>()))
+            .Callback<string, int>((_, vol) => pushedTcs.TrySetResult(vol))
+            .Returns(Task.CompletedTask);
+
+        using var syncService = new SpotifyVolumeSyncService(
+            null!,
+            _loggerMock.Object,
+            _librespotMock.Object);
+
+        var scopeServiceProviderMock = new Mock<IServiceProvider>();
+        scopeServiceProviderMock
+            .Setup(sp => sp.GetService(typeof(ISpotifyVolumeSyncService)))
+            .Returns(syncService);
+        var scopeMock = new Mock<Microsoft.Extensions.DependencyInjection.IServiceScope>();
+        scopeMock.Setup(s => s.ServiceProvider).Returns(scopeServiceProviderMock.Object);
+        var scopeFactoryMock = new Mock<Microsoft.Extensions.DependencyInjection.IServiceScopeFactory>();
+        scopeFactoryMock.Setup(f => f.CreateScope()).Returns(scopeMock.Object);
+
+        var volumeOrchestratorMock = new Mock<VolumeOrchestratorService>(
+            db, Mock.Of<ISnapcastService>(), _librespotMock.Object, Mock.Of<IHubContext<AudioHub, IAudioClient>>(), null!, Mock.Of<ILogger<VolumeOrchestratorService>>());
+
+        var hubMock = new Mock<IHubContext<AudioHub, IAudioClient>>();
+        var clientsMock = new Mock<IHubClients<IAudioClient>>();
+        clientsMock.Setup(c => c.All).Returns(Mock.Of<IAudioClient>());
+        hubMock.Setup(h => h.Clients).Returns(clientsMock.Object);
+
+        var controller = new EventsController(
+            Mock.Of<ISnapcastService>(),
+            db,
+            Mock.Of<ILogger<EventsController>>(),
+            hubMock.Object,
+            new Mock<FullStateBuilder>(null!, null!).Object,
+            volumeOrchestratorMock.Object,
+            _librespotMock.Object,
+            scopeFactoryMock.Object,
+            Mock.Of<IHomeAssistantMqttService>(),
+            broadcastService: null,
+            spotifyVolumeSync: syncService
+        );
+
+        await controller.HandleEvent(new WebhookEventPayload
+        {
+            Event = "started",
+            GroupId = "spotify-1"
+        });
+
+        var pushedVolume = await pushedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(25, pushedVolume);
+
+        // Immediately following volume_set spike (60%) must be suppressed by cooldown
+        await controller.HandleEvent(new WebhookEventPayload
+        {
+            Event = "volume_set",
+            GroupId = "spotify-1",
+            Volume = (int)Math.Round((60 / 100.0) * 65535)
+        });
+
+        var freshLow = await db.Groups.FindAsync("grp-1");
+        var freshHigh = await db.Groups.FindAsync("grp-2");
+        Assert.Equal(25, freshLow!.MasterVolume);
+        Assert.Equal(40, freshHigh!.MasterVolume);
+        volumeOrchestratorMock.Verify(
+            v => v.SetGroupVolumeAsync(It.IsAny<string>(), 60, It.IsAny<bool?>(), true, false, false),
+            Times.Never);
+    }
 }

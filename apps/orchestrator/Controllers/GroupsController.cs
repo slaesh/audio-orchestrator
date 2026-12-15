@@ -626,14 +626,21 @@ public class GroupsController : ControllerBase
                 await _snapcast.SetGroupStreamAsync(group.SnapcastGroupId, effectiveStreamId);
             }
 
-            // If we switched TO a Spotify stream, adopt existing volume if active or push current group volume
+            // If we switched TO a Spotify stream, lower group volume if the target is quieter,
+            // never increase it, and push our lower volume back to Spotify/siblings if needed.
             if (effectiveStreamId.StartsWith(OrchestratorConstants.SpotifyPrefix))
             {
                 var sourceId = effectiveStreamId.Replace(OrchestratorConstants.SpotifyPrefix, "");
                 var source = await _db.SpotifySources.FindAsync(sourceId);
-                var activeSibling = (await _db.Groups.Where(g => g.Id != group.Id && g.CurrentStreamId == effectiveStreamId).ToListAsync())
-                    .FirstOrDefault(g => broadcastService?.IsGroupActiveInBroadcast(g.Id, g.SnapcastGroupId) != true);
-                int targetVolume = activeSibling?.MasterVolume ?? (source != null && source.IsActive ? source.MasterVolume : group.MasterVolume);
+                var activeSiblings = (await _db.Groups.Where(g => g.Id != group.Id && g.CurrentStreamId == effectiveStreamId).ToListAsync())
+                    .Where(g => broadcastService?.IsGroupActiveInBroadcast(g.Id, g.SnapcastGroupId) != true)
+                    .ToList();
+                int? activeSiblingVolume = activeSiblings.Count > 0 ? activeSiblings.Min(g => g.MasterVolume) : null;
+                var (targetVolume, shouldSyncToSpotify) = VolumeOrchestratorService.ResolveSpotifyStreamSwitchVolume(
+                    group.MasterVolume,
+                    activeSiblingVolume,
+                    source?.IsActive == true,
+                    source?.MasterVolume);
 
                 // Recheck broadcast ownership under the gate before adopting or deferring
                 isBroadcasting = broadcastService?.IsGroupActiveInBroadcast(group.Id, group.SnapcastGroupId) == true;
@@ -649,21 +656,18 @@ public class GroupsController : ControllerBase
                 }
                 else
                 {
-                    // Persist adopted volume under the original gate
+                    // Persist lowered volume under the original gate
                     if (group.MasterVolume != targetVolume)
                     {
                         group.MasterVolume = targetVolume;
                         await _db.SaveChangesAsync();
                         await _hub.Clients.All.OnGroupVolumeChanged(group.Id, group.MasterVolume, group.IsMuted);
+                        shouldRecalculateOutsideGate = true;
                     }
 
-                    if (activeSibling == null && (source == null || !source.IsActive))
+                    if (shouldSyncToSpotify)
                     {
                         syncToSpotify = true;
-                    }
-                    else
-                    {
-                        shouldRecalculateOutsideGate = true;
                     }
                 }
             }

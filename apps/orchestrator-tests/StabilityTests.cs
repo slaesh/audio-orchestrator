@@ -463,7 +463,7 @@ public class StabilityTests
     }
 
     [Fact]
-    public async Task SetStream_ShouldAdoptSpotifyVolumeAndMarkDeferred_WhenBroadcasting()
+    public async Task SetStream_ShouldNotIncreaseVolumeAndMarkDeferred_WhenBroadcasting()
     {
         // Arrange
         using var db = GetDbContext();
@@ -503,7 +503,7 @@ public class StabilityTests
         Assert.True(markedDeferred);
 
         var updatedGroup = await db.Groups.FindAsync(group.Id);
-        Assert.Equal(75, updatedGroup!.MasterVolume);
+        Assert.Equal(40, updatedGroup!.MasterVolume);
     }
 
     [Fact]
@@ -797,6 +797,120 @@ public class StabilityTests
         Assert.Equal(30, freshSource!.MasterVolume);
         Assert.Equal(30, freshGrp2!.MasterVolume);
         librespotMock.Verify(l => l.SetVolumeAsync(It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SetStream_ShouldNotIncreaseVolume_WhenSwitchingToLouderActiveSpotifySource()
+    {
+        using var db = GetDbContext();
+        var group = new GroupEntity { Id = "grp-radio", Name = "Living Room", SnapcastGroupId = "snap-1", MasterVolume = 25, CurrentStreamId = "radio_1" };
+        var source = new SpotifySourceEntity { Id = "spot1", Name = "Spotify 1", MasterVolume = 50, IsActive = true };
+        db.Groups.Add(group);
+        db.SpotifySources.Add(source);
+        await db.SaveChangesAsync();
+
+        var controller = new GroupsController(_reconciliationMock.Object, _snapMock.Object, db, _loggerMock.Object, _hubMock.Object, _builderMock.Object, _volumeOrchestratorMock.Object);
+
+        var result = await controller.SetStream(group.Id, new SetStreamRequest { StreamId = $"{OrchestratorConstants.SpotifyPrefix}spot1" });
+
+        Assert.IsType<OkResult>(result);
+        var updatedGroup = await db.Groups.FindAsync(group.Id);
+        Assert.Equal(25, updatedGroup!.MasterVolume);
+
+        _volumeOrchestratorMock.Verify(v => v.SyncSpotifySourceAndSiblingsAsync(group.Id, $"{OrchestratorConstants.SpotifyPrefix}spot1", 25), Times.Once);
+        _volumeOrchestratorMock.Verify(v => v.RecalculateAndPushGroupAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SetStream_ShouldLowerVolume_WhenSwitchingToQuieterActiveSpotifySource()
+    {
+        using var db = GetDbContext();
+        var group = new GroupEntity { Id = "grp-radio", Name = "Living Room", SnapcastGroupId = "snap-1", MasterVolume = 50, CurrentStreamId = "radio_1" };
+        var source = new SpotifySourceEntity { Id = "spot1", Name = "Spotify 1", MasterVolume = 25, IsActive = true };
+        db.Groups.Add(group);
+        db.SpotifySources.Add(source);
+        await db.SaveChangesAsync();
+
+        var controller = new GroupsController(_reconciliationMock.Object, _snapMock.Object, db, _loggerMock.Object, _hubMock.Object, _builderMock.Object, _volumeOrchestratorMock.Object);
+
+        var result = await controller.SetStream(group.Id, new SetStreamRequest { StreamId = $"{OrchestratorConstants.SpotifyPrefix}spot1" });
+
+        Assert.IsType<OkResult>(result);
+        var updatedGroup = await db.Groups.FindAsync(group.Id);
+        Assert.Equal(25, updatedGroup!.MasterVolume);
+
+        _volumeOrchestratorMock.Verify(v => v.RecalculateAndPushGroupAsync(group.Id), Times.Once);
+        _volumeOrchestratorMock.Verify(v => v.SyncSpotifySourceAndSiblingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SetStream_ShouldNotIncreaseVolume_WhenSwitchingToLouderActiveSibling()
+    {
+        using var db = GetDbContext();
+        var switchingGroup = new GroupEntity { Id = "grp-kitchen", Name = "Kitchen", SnapcastGroupId = "snap-k", MasterVolume = 25, CurrentStreamId = "radio_1" };
+        var siblingGroup = new GroupEntity { Id = "grp-living", Name = "Living", SnapcastGroupId = "snap-l", MasterVolume = 50, CurrentStreamId = $"{OrchestratorConstants.SpotifyPrefix}spot1" };
+        var source = new SpotifySourceEntity { Id = "spot1", Name = "Spotify 1", MasterVolume = 50, IsActive = true };
+        db.Groups.AddRange(switchingGroup, siblingGroup);
+        db.SpotifySources.Add(source);
+        await db.SaveChangesAsync();
+
+        var controller = new GroupsController(_reconciliationMock.Object, _snapMock.Object, db, _loggerMock.Object, _hubMock.Object, _builderMock.Object, _volumeOrchestratorMock.Object);
+
+        var result = await controller.SetStream(switchingGroup.Id, new SetStreamRequest { StreamId = $"{OrchestratorConstants.SpotifyPrefix}spot1" });
+
+        Assert.IsType<OkResult>(result);
+        var updatedGroup = await db.Groups.FindAsync(switchingGroup.Id);
+        Assert.Equal(25, updatedGroup!.MasterVolume);
+
+        _volumeOrchestratorMock.Verify(v => v.SyncSpotifySourceAndSiblingsAsync(switchingGroup.Id, $"{OrchestratorConstants.SpotifyPrefix}spot1", 25), Times.Once);
+    }
+
+    [Fact]
+    public async Task SetStream_ShouldLowerVolume_WhenSwitchingToQuieterActiveSibling()
+    {
+        using var db = GetDbContext();
+        var switchingGroup = new GroupEntity { Id = "grp-kitchen", Name = "Kitchen", SnapcastGroupId = "snap-k", MasterVolume = 50, CurrentStreamId = "radio_1" };
+        var siblingGroup = new GroupEntity { Id = "grp-living", Name = "Living", SnapcastGroupId = "snap-l", MasterVolume = 25, CurrentStreamId = $"{OrchestratorConstants.SpotifyPrefix}spot1" };
+        var source = new SpotifySourceEntity { Id = "spot1", Name = "Spotify 1", MasterVolume = 25, IsActive = true };
+        db.Groups.AddRange(switchingGroup, siblingGroup);
+        db.SpotifySources.Add(source);
+        await db.SaveChangesAsync();
+
+        var controller = new GroupsController(_reconciliationMock.Object, _snapMock.Object, db, _loggerMock.Object, _hubMock.Object, _builderMock.Object, _volumeOrchestratorMock.Object);
+
+        var result = await controller.SetStream(switchingGroup.Id, new SetStreamRequest { StreamId = $"{OrchestratorConstants.SpotifyPrefix}spot1" });
+
+        Assert.IsType<OkResult>(result);
+        var updatedGroup = await db.Groups.FindAsync(switchingGroup.Id);
+        Assert.Equal(25, updatedGroup!.MasterVolume);
+
+        _volumeOrchestratorMock.Verify(v => v.RecalculateAndPushGroupAsync(switchingGroup.Id), Times.Once);
+        _volumeOrchestratorMock.Verify(v => v.SyncSpotifySourceAndSiblingsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(25, null, false, 50, 25, true)]
+    [InlineData(25, null, true, 50, 25, true)]
+    [InlineData(50, null, true, 25, 25, false)]
+    [InlineData(25, 50, true, 50, 25, true)]
+    [InlineData(50, 25, true, 25, 25, false)]
+    [InlineData(25, 25, true, 25, 25, false)]
+    public void ResolveSpotifyStreamSwitchVolume_ShouldNeverIncreaseVolume(
+        int currentGroupVolume,
+        int? activeSiblingVolume,
+        bool isSourceActive,
+        int? sourceMasterVolume,
+        int expectedTarget,
+        bool expectedSync)
+    {
+        var (target, sync) = VolumeOrchestratorService.ResolveSpotifyStreamSwitchVolume(
+            currentGroupVolume,
+            activeSiblingVolume,
+            isSourceActive,
+            sourceMasterVolume);
+
+        Assert.Equal(expectedTarget, target);
+        Assert.Equal(expectedSync, sync);
     }
 
     private sealed class FakeHttpMessageHandler : HttpMessageHandler

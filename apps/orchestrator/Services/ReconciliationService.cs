@@ -203,7 +203,7 @@ public class ReconciliationService : IReconciliationService, IDisposable
             if (!snapStreams.Any(s => s?["id"]?.GetValue<string>() == annStreamId))
             {
                 var fifoPath = OrchestratorConstants.AnnouncementFifoPath;
-                var streamUri = $"pipe://{fifoPath}?name={annStreamId}&sampleformat=44100:16:2&idle_threshold_ms=1000";
+                var streamUri = $"pipe://{fifoPath}?name={annStreamId}&sampleformat=44100:16:2&idle_threshold=1000";
                 try { await _snapcast.AddStreamAsync(streamUri); } catch { /* Already exists? */ }
             }
         }

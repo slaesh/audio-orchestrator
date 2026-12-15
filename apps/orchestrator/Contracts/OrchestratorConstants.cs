@@ -17,13 +17,12 @@ public static class OrchestratorConstants
 
     // Media Snapcast stream parameters (Spotify & Radio)
     public const int MediaIdleThresholdMs = 30000;
-    public const int MediaDryoutMs = 2000;
 
     /// <summary>Builds the Snapserver pipe URI for a continuous media stream (Spotify or Radio).</summary>
     public static string BuildMediaStreamUri(string fifoPath, string streamId, bool includeChunkMs = false) =>
         includeChunkMs
-            ? $"pipe://{fifoPath}?name={streamId}&sampleformat=44100:16:2&idle_threshold_ms={MediaIdleThresholdMs}&dryout_ms={MediaDryoutMs}&chunk_ms=20"
-            : $"pipe://{fifoPath}?name={streamId}&sampleformat=44100:16:2&idle_threshold_ms={MediaIdleThresholdMs}&dryout_ms={MediaDryoutMs}";
+            ? $"pipe://{fifoPath}?name={streamId}&sampleformat=44100:16:2&idle_threshold={MediaIdleThresholdMs}&chunk_ms=20"
+            : $"pipe://{fifoPath}?name={streamId}&sampleformat=44100:16:2&idle_threshold={MediaIdleThresholdMs}";
 
     /// <summary>Builds the Snapserver pipe URI for a Spotify source stream.</summary>
     public static string BuildSpotifyStreamUri(string fifoPath, string streamId) =>

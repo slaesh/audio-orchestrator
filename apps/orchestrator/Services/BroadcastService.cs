@@ -713,7 +713,8 @@ public class BroadcastService : IHostedService, IBroadcastService
                                 }
                             }
 
-                            if (groupEdited && !string.IsNullOrEmpty(g.CurrentStreamId) && g.CurrentStreamId.StartsWith(OrchestratorConstants.SpotifyPrefix))
+                            bool streamChanged = snap != null && g.CurrentStreamId != snap.OriginalStreamId;
+                            if ((groupEdited || streamChanged) && !string.IsNullOrEmpty(g.CurrentStreamId) && g.CurrentStreamId.StartsWith(OrchestratorConstants.SpotifyPrefix))
                             {
                                 spotifySyncs.Add((g.Id, g.CurrentStreamId, g.MasterVolume));
                             }
@@ -900,7 +901,7 @@ public class BroadcastService : IHostedService, IBroadcastService
                 if (snapStreams == null || !snapStreams.Any(s => s?["id"]?.GetValue<string>() == annStreamId))
                 {
                     var fifoPath = OrchestratorConstants.AnnouncementFifoPath;
-                    var streamUri = $"pipe://{fifoPath}?name={annStreamId}&sampleformat=44100:16:2&idle_threshold_ms=1000";
+                    var streamUri = $"pipe://{fifoPath}?name={annStreamId}&sampleformat=44100:16:2&idle_threshold=1000";
                     try { await _snapcast.AddStreamAsync(streamUri); } catch { /* Already exists? */ }
                 }
             }
@@ -1803,14 +1804,33 @@ public class BroadcastService : IHostedService, IBroadcastService
                         }
                         else
                         {
-                            // Reconcile source/sibling volume changes (for newly selected or unchanged Spotify streams)
+                            // Reconcile source/sibling volume changes (for newly selected or unchanged Spotify streams).
+                            // If the group switched to Spotify during the broadcast, never raise its volume above currentGroup.MasterVolume.
                             var sourceId = targetStreamId.Replace(OrchestratorConstants.SpotifyPrefix, "");
                             var source = await db.SpotifySources.FindAsync(sourceId);
                             var broadcastGroupIds = snapshots.Where(snap => !snap.IsNative).Select(snap => snap.GroupId).ToHashSet();
-                            var activeSibling = await db.Groups.FirstOrDefaultAsync(g => g.Id != currentGroup.Id && !broadcastGroupIds.Contains(g.Id) && g.CurrentStreamId == targetStreamId);
-                            if (activeSibling != null)
+                            var activeSiblings = await db.Groups
+                                .Where(g => g.Id != currentGroup.Id && !broadcastGroupIds.Contains(g.Id) && g.CurrentStreamId == targetStreamId)
+                                .ToListAsync();
+                            int? activeSiblingVolume = activeSiblings.Count > 0 ? activeSiblings.Min(g => g.MasterVolume) : null;
+
+                            if (targetStreamId != s.OriginalStreamId)
                             {
-                                currentGroup.MasterVolume = activeSibling.MasterVolume;
+                                var (resolvedVol, _) = VolumeOrchestratorService.ResolveSpotifyStreamSwitchVolume(
+                                    currentGroup.MasterVolume,
+                                    activeSiblingVolume,
+                                    source?.IsActive == true,
+                                    source?.MasterVolume);
+                                if (resolvedVol != currentGroup.MasterVolume)
+                                {
+                                    currentGroup.MasterVolume = resolvedVol;
+                                    await db.SaveChangesAsync();
+                                }
+                                targetVolume = currentGroup.MasterVolume;
+                            }
+                            else if (activeSiblingVolume.HasValue)
+                            {
+                                currentGroup.MasterVolume = activeSiblingVolume.Value;
                                 targetVolume = currentGroup.MasterVolume;
                                 await db.SaveChangesAsync();
                             }
